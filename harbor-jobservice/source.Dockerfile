@@ -4,6 +4,13 @@
 # Harbor v2.15.1 job service
 # Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
 #
+# Build stages:
+#   1. downloader  — download + SHA256 verify + extract source archive
+#   2. patcher     — apply CVE patches (if any)
+#   3. swagger-gen — generate REST API stubs (required; not in GitHub archive)
+#   4. builder     — go build harbor-jobservice binary
+#   5. runtime     — distroless final image
+#
 # WARNING: Harbor 2.15.1 requires go 1.25.9 (go.mod minimum).
 # Go 1.25.x has a known stdout CVE per team policy. Pinned to 1.25.9 as
 # upstream minimum. Revisit when Harbor upgrades go.mod to 1.26+ and
@@ -12,6 +19,7 @@
 # =============================================================================
 
 ARG BUILDER_IMAGE=golang:1.25.9-bookworm
+ARG SWAGGER_IMAGE=quay.io/goswagger/swagger:v0.33.1
 ARG BASE_IMAGE=gcr.io/distroless/static-debian12
 ARG UPSTREAM_VERSION=2.15.1
 ARG UPSTREAM_ARCHIVE_URL=https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
@@ -26,7 +34,6 @@ ARG OUR_VERSION=${UPSTREAM_VERSION}-r1
 # Stage 1: Download & Verify
 # =============================================================================
 FROM ${BUILDER_IMAGE} AS downloader
-
 
 ARG UPSTREAM_ARCHIVE_URL
 ARG UPSTREAM_SHA256
@@ -54,7 +61,6 @@ RUN tar -xzf source.archive && \
 # =============================================================================
 FROM downloader AS patcher
 
-
 COPY patches/ /patches/
 
 # hadolint ignore=DL4006
@@ -72,12 +78,38 @@ RUN find /patches/ -maxdepth 1 -name '*.patch' | sort > /tmp/.patch_list \
     && rm -f /tmp/.patch_list
 
 # =============================================================================
-# Stage 3: Build harbor-jobservice
+# Stage 3: Generate swagger REST API stubs
+# Harbor's GitHub archive does not include the generated restapi/ code.
+# go-swagger v0.33.1 generates it from api/v2.0/swagger.yaml.
+# =============================================================================
+FROM ${SWAGGER_IMAGE} AS swagger-gen
+
+COPY --from=patcher /build/source /workspace
+
+WORKDIR /workspace
+
+# hadolint ignore=DL4006
+RUN rm -rf src/server/v2.0/restapi src/server/v2.0/models && \
+    swagger generate server \
+        --template-dir=tools/swagger/templates \
+        --exclude-main \
+        --additional-initialism=CVE \
+        --additional-initialism=GC \
+        --additional-initialism=OIDC \
+        -f api/v2.0/swagger.yaml \
+        -A harbor \
+        --target src/server/v2.0
+
+# =============================================================================
+# Stage 4: Build harbor-jobservice
 # =============================================================================
 FROM patcher AS builder
 
-
 ARG PROJECT_NAME
+
+# Copy swagger-generated code into the build tree
+COPY --from=swagger-gen /workspace/src/server/v2.0/restapi /build/source/src/server/v2.0/restapi
+COPY --from=swagger-gen /workspace/src/server/v2.0/models  /build/source/src/server/v2.0/models
 
 WORKDIR /build/source/src
 
@@ -98,7 +130,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     file /install/harbor-jobservice
 
 # =============================================================================
-# Stage 4: Runtime (distroless — no shell)
+# Stage 5: Runtime (distroless — no shell)
 # =============================================================================
 FROM ${BASE_IMAGE} AS runtime
 
