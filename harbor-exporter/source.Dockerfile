@@ -124,8 +124,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -trimpath \
       -ldflags="-s -w -extldflags '-static'" \
       -o /install/harbor-exporter \
-      ./cmd/exporter/ && \
-    file /install/harbor-exporter
+      ./cmd/exporter/
 
 # =============================================================================
 # Stage 4: Runtime (distroless — no shell)

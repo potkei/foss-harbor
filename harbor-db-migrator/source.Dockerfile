@@ -124,8 +124,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -trimpath \
       -ldflags="-s -w -extldflags '-static'" \
       -o /install/harbor-db-migrator \
-      ./cmd/standalone-db-migrator/ && \
-    file /install/harbor-db-migrator
+      ./cmd/standalone-db-migrator/
 
 # =============================================================================
 # Stage 4: Runtime (distroless — no shell)
