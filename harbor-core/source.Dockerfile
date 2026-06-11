@@ -5,11 +5,13 @@
 # Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
 #
 # Build stages:
-#   1. downloader — download + SHA256 verify + extract source archive
-#   2. patcher    — apply CVE patches (if any)
-#   3. swagger-gen — generate REST API stubs (required; not in GitHub archive)
-#   4. builder    — go build harbor-core binary
-#   5. runtime    — distroless final image
+#   1. downloader  — download + SHA256 verify + extract source archive
+#   2. patcher     — apply CVE patches (if any)
+#   3. builder     — swagger gen (v0.33.1) + go build harbor-core binary
+#   4. runtime     — distroless final image
+#
+# NOTE: Harbor GitHub archive excludes generated swagger code. Stage 3 runs
+# go-swagger inside the Go builder so `go fmt` works during generation.
 #
 # WARNING: Harbor 2.15.1 requires go 1.25.9 (go.mod minimum).
 # Go 1.25.x has a known stdout CVE per team policy. Pinned to 1.25.9 as
@@ -29,6 +31,11 @@ ARG PROJECT_NAME=harbor-core
 ARG BUILD_DATE
 ARG VCS_REF
 ARG OUR_VERSION=${UPSTREAM_VERSION}-r1
+
+# =============================================================================
+# Swagger binary — copied into builder so go fmt is available during gen
+# =============================================================================
+FROM ${SWAGGER_IMAGE} AS swagger-bin
 
 # =============================================================================
 # Stage 1: Download & Verify
@@ -78,16 +85,18 @@ RUN find /patches/ -maxdepth 1 -name '*.patch' | sort > /tmp/.patch_list \
     && rm -f /tmp/.patch_list
 
 # =============================================================================
-# Stage 3: Generate swagger REST API stubs
-# Harbor's GitHub archive does not include the generated restapi/ code.
-# go-swagger v0.33.1 generates it from api/v2.0/swagger.yaml.
+# Stage 3: Generate swagger stubs + build harbor-core
+# go-swagger binary is copied from swagger-bin so Go is available for go fmt.
 # =============================================================================
-FROM ${SWAGGER_IMAGE} AS swagger-gen
+FROM patcher AS builder
 
-COPY --from=patcher /build/source /workspace
+ARG PROJECT_NAME
 
-WORKDIR /workspace
+# Install swagger binary (needs Go in PATH for go fmt during code generation)
+COPY --from=swagger-bin /usr/bin/swagger /usr/local/bin/swagger
 
+# Generate REST API stubs from swagger.yaml (not included in GitHub archive)
+WORKDIR /build/source
 # hadolint ignore=DL4006
 RUN rm -rf src/server/v2.0/restapi src/server/v2.0/models && \
     swagger generate server \
@@ -100,19 +109,8 @@ RUN rm -rf src/server/v2.0/restapi src/server/v2.0/models && \
         -A harbor \
         --target src/server/v2.0
 
-# =============================================================================
-# Stage 4: Build harbor-core
-# =============================================================================
-FROM patcher AS builder
-
-ARG PROJECT_NAME
-
-# Copy swagger-generated code into the build tree
-COPY --from=swagger-gen /workspace/src/server/v2.0/restapi /build/source/src/server/v2.0/restapi
-COPY --from=swagger-gen /workspace/src/server/v2.0/models  /build/source/src/server/v2.0/models
-
+# Build the component binary
 WORKDIR /build/source/src
-
 # hadolint ignore=DL4006
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
@@ -130,7 +128,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     file /install/harbor-core
 
 # =============================================================================
-# Stage 5: Runtime (distroless — no shell)
+# Stage 4: Runtime (distroless — no shell)
 # =============================================================================
 FROM ${BASE_IMAGE} AS runtime
 
