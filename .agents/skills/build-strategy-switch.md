@@ -36,9 +36,10 @@ In `package.json`:
 ```
 
 #### Step 3 — Verify Binary Dockerfile
-Check `Dockerfile.binary` has correct:
-- `ARG BINARY_URL` pointing to the correct upstream binary release
-- `ARG BINARY_SHA256` with the correct checksum
+Check `binary.Dockerfile` has correct:
+- The appropriate Method (A/B/C/D) uncommented for this project's binary distribution
+- `ARG BINARY_URL` pointing to the correct upstream binary release (Method A)
+- `ARG BINARY_SHA256` with the correct checksum (Method A)
 - Base image pinned to approved internal registry
 
 #### Step 4 — Update CHANGELOG.md
@@ -95,7 +96,8 @@ BUILD_STRATEGY=source ./build.sh.txt
 - [ ] `package.json` build script reflects correct strategy
 - [ ] CHANGELOG updated with reason + approval (for binary) or restoration note (for source)
 - [ ] CI pipeline passes with new strategy
-- [ ] Both Dockerfiles remain functional (never delete either)
+- [ ] Both `source.Dockerfile` and `binary.Dockerfile` remain functional (never delete either)
+- [ ] For DAG projects: `build.dag.yml` per-component `strategy` fields updated
 
 ## Related
 - Doc: `docs/build-strategy.md`

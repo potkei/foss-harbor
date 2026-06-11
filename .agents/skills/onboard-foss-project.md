@@ -16,12 +16,12 @@ from `.txt` to executable, fill in all template placeholders, create initial rel
 Ask the user these questions in order. Skip questions 8 and 9 — the AI auto-detects those.
 
 ```
-1.  Repo mode?
-    → polyrepo  (this repo = one FOSS project)
-    → monorepo  (adding under projects/<name>/)
+1.  Build mode?
+    → single-component  (one FOSS project, one set of root Dockerfiles)
+    → DAG / multi-component  (project has multiple compiled components — e.g. harbor, istio)
 
 2.  FOSS project name?
-    → e.g. nginx, redis, curl, zip
+    → e.g. nginx, redis, harbor, curl
 
 3.  Upstream version to pin?
     → e.g. 1.27.3
@@ -56,8 +56,9 @@ Ask the user these questions in order. Skip questions 8 and 9 — the AI auto-de
 12. Kubernetes namespace?
     → e.g. infra, platform
 
-13. Monorepo only: which root directory?
-    → e.g. projects/nginx
+13. DAG mode only: list of components?
+    → e.g. harbor-base, harbor-core, harbor-ui, harbor-jobservice
+    → AI will create {project}-{component}/ folders at repo root for each
 ```
 
 ### Step 2 — Translate Script Files
@@ -128,20 +129,20 @@ Apply the detection table from CONSTITUTION §Language & Build Tool Detection.
 Match signal files in the archive root listing:
 
 ```
-go.mod              → Go       / go build   / Dockerfile.go
-Cargo.toml          → Rust     / cargo       / Dockerfile
-CMakeLists.txt      → C/C++    / CMake       / Dockerfile
-configure or configure.ac → C/C++ / Autotools / Dockerfile
-meson.build         → C/C++    / Meson       / Dockerfile
-Makefile (only)     → C/C++    / Make        / Dockerfile
-pom.xml             → Java     / Maven       / Dockerfile
-build.gradle*       → Java     / Gradle      / Dockerfile
-pyproject.toml      → Python   / uv/poetry   / Dockerfile
-setup.py (no pyproject) → Python / setuptools / Dockerfile
-package.json        → Node.js  / npm/yarn    / Dockerfile
-Gemfile             → Ruby     / Bundler     / Dockerfile
-*.csproj or *.sln   → .NET     / dotnet      / Dockerfile
-composer.json       → PHP      / Composer    / Dockerfile
+go.mod              → Go       / go build   / source.Dockerfile
+Cargo.toml          → Rust     / cargo       / source.Dockerfile
+CMakeLists.txt      → C/C++    / CMake       / source.Dockerfile
+configure or configure.ac → C/C++ / Autotools / source.Dockerfile
+meson.build         → C/C++    / Meson       / source.Dockerfile
+Makefile (only)     → C/C++    / Make        / source.Dockerfile
+pom.xml             → Java     / Maven       / source.Dockerfile
+build.gradle*       → Java     / Gradle      / source.Dockerfile
+pyproject.toml      → Python   / uv/poetry   / source.Dockerfile
+setup.py (no pyproject) → Python / setuptools / source.Dockerfile
+package.json        → Node.js  / npm/yarn    / source.Dockerfile
+Gemfile             → Ruby     / Bundler     / source.Dockerfile
+*.csproj or *.sln   → .NET     / dotnet      / source.Dockerfile
+composer.json       → PHP      / Composer    / source.Dockerfile
 ```
 
 Ask the user only if:
@@ -168,7 +169,7 @@ If not found or ambiguous: ask the user.
 Detected:
   Language:   Go
   Build tool: go build
-  Dockerfile: Dockerfile.go
+  Dockerfile: source.Dockerfile
   License:    MIT
   SHA256:     abc123... (from upstream) | computed locally | UNVERIFIED
 ```
@@ -197,15 +198,17 @@ Update these files with collected and detected values:
 }
 ```
 
-**`Dockerfile`** (or `Dockerfile.go` — use `DOCKERFILE_TO_USE` from detection):
-- Set builder base image matching detected language (see CONSTITUTION §Builder Base Images)
-- Install only packages needed by the detected build tool
+**`source.Dockerfile`** (use `DOCKERFILE_TO_USE` from detection — it will always be `source.Dockerfile`):
+- Set `ARG BUILDER_IMAGE` to match detected language (see CONSTITUTION §Builder Base Images)
+- Uncomment the build section matching the detected language (Go, CMake, Maven, etc.)
+- Remove commented-out sections for other languages
 - Set `ARG UPSTREAM_ARCHIVE_URL=<archive_url>`
 - Set `ARG UPSTREAM_SHA256=<sha256>`
 - Set `ARG UPSTREAM_VERSION=<upstream_version>`
 
-**`Dockerfile.binary`:**
-- Set `ARG BINARY_URL` and `ARG BINARY_SHA256`
+**`binary.Dockerfile`:**
+- Uncomment Method A/B/C/D matching the upstream binary distribution
+- Set `ARG BINARY_URL` and `ARG BINARY_SHA256` (for Method A)
 
 **`helm/Chart.yaml`:**
 - Set `name: <foss-name>-fork`
@@ -246,8 +249,8 @@ git push -u origin release/<upstream_version>-r1
 ./patches/verify.sh
 
 # Lint Dockerfiles
-docker run --rm -i hadolint/hadolint < Dockerfile
-docker run --rm -i hadolint/hadolint < Dockerfile.binary
+docker run --rm -i hadolint/hadolint < source.Dockerfile
+docker run --rm -i hadolint/hadolint < binary.Dockerfile
 
 # Verify build compiles (source build)
 BUILD_STRATEGY=source ./build.sh
@@ -259,15 +262,18 @@ BUILD_STRATEGY=source ./build.sh
 - [ ] SHA256 verified (or UNVERIFIED noted in CHANGELOG with explanation)
 - [ ] Script `.txt` files translated to executable equivalents
 - [ ] `release/<upstream_version>-r1` branch created and pushed
-- [ ] Dockerfiles pass hadolint
+- [ ] `source.Dockerfile` and `binary.Dockerfile` pass hadolint
 - [ ] Source build compiles successfully
 - [ ] CHANGELOG has initial entry
+- [ ] If multi-component: `build.dag.yml` created and `dag-add-component` skill run per component
 
-## Monorepo Note
-If repo mode = monorepo, run `monorepo-add-project` skill instead,
-which places the project under `projects/<foss-name>/`.
+## DAG Mode Note
+If build mode = DAG / multi-component:
+1. Create `build.dag.yml` at repo root (copy template, fill `project:` field).
+2. For each component, run `dag-add-component` skill to create `{project}-{component}/` folder.
+3. CI auto-detects DAG mode via presence of `build.dag.yml`.
 
 ## Related
-- Skill: `monorepo-add-project.md`
+- Skill: `dag-add-component.md`
 - Doc: `docs/onboarding.md`
 - Script: `init.sh` (wrapper that calls this skill interactively)

@@ -1,9 +1,9 @@
 apiVersion: v2
-name: foss-project
-description: Managed fork with CVE security patches
+name: harbor-fork
+description: Managed fork of Harbor 2.15.1 with CVE patches
 type: application
-version: 0.1.0
-appVersion: "REPLACE_ME-r1"
+version: 1.0.0
+appVersion: "2.15.1-r1"
 maintainers:
   - name: REPLACE_NAME
     email: REPLACE_EMAIL
@@ -11,3 +11,5 @@ keywords:
   - foss
   - security
   - patched
+  - harbor
+  - registry

@@ -1,0 +1,17 @@
+{
+  "name": "harbor-fork",
+  "version": "2.15.1-r1",
+  "upstream": {
+    "name": "harbor",
+    "version": "2.15.1",
+    "archiveUrl": "https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1",
+    "archiveFormat": "tar.gz",
+    "sha256": "2e2276073da9745e8f82588a2b94be4990e64499a4418ae481a78c45585ac36b",
+    "gpgUrl": null,
+    "language": "Go",
+    "buildTool": "go build",
+    "license": "Apache-2.0"
+  },
+  "registry": "localhost:5000",
+  "k8sNamespace": "harbor"
+}

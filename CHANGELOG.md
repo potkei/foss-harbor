@@ -1,39 +1,14 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## [2.15.1-r1] - 2026-06-11
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Versioning follows `{upstream_version}-r{N}` (see CLAUDE.md Article III).
-
-## [Unreleased]
-
-### Added
-- Initial boilerplate template setup
-
-<!-- =======================================================================
-Release entry template — copy and fill in for each release:
-
-## [X.Y.Z-rN] — YYYY-MM-DD
-
-### Security
-- **CVE-YYYY-NNNNN**: Brief description of the fix
-  - Patch: `patches/0001-CVE-YYYY-NNNNN-description.patch`
-  - Upstream: not-fixed | fixed-in-X.Y.Z | pending
-  - CVSS: X.X (Critical|High|Medium|Low)
-
-### Added
-- New feature or capability
-
-### Changed
-- Modification to existing behavior
-
-### Fixed
-- Bug fix (non-security)
-
-### [BLOCKED] (if applicable)
-- **CVE-YYYY-NNNNN**: Blocked by {dependency}. Expected resolution: {date}. Owner: {name}
-
-### Build Strategy
-- `source` (default) | `binary` (fallback — reason: {reason}, approved by: {name})
-
-======================================================================= -->
+### Initial
+- Forked from upstream Harbor 2.15.1
+- Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
+- SHA256: 2e2276073da9745e8f82588a2b94be4990e64499a4418ae481a78c45585ac36b (computed locally)
+- License: Apache-2.0
+- Build mode: DAG / multi-component (source build)
+- Components: harbor-core, harbor-jobservice, harbor-registryctl, harbor-exporter, harbor-db-migrator, harbor-portal
+- Registry: localhost:5000 (Zot)
+- WARNING: Harbor 2.15.1 requires go 1.25.9. Go 1.25.x has a known stdout CVE per team policy.
+  Revisit when Harbor upgrades go.mod minimum and golang:1.26.x-bookworm is available.

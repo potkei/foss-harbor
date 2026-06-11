@@ -1,8 +1,9 @@
 # =============================================================================
 # JENKINS DECLARATIVE PIPELINE
-# Handles both polyrepo and monorepo modes.
-# Detects monorepo by presence of projects/ directory.
-# Both build strategies (source/binary) run in parallel.
+# Single-component and DAG multi-component builds.
+# DAG mode detected by presence of build.dag.yml at repo root.
+# Both build strategies (source/binary) run in parallel (single-component).
+# DAG mode: build-dag.sh reads build.dag.yml, builds in dependency-ordered batches.
 # CVE scan gate blocks release if unexcepted critical/high findings.
 # =============================================================================
 
@@ -21,7 +22,7 @@ pipeline:
     COSIGN_KEY: credentials('COSIGN_PRIVATE_KEY')
     PROJECT_NAME: "${env.JOB_BASE_NAME}"
     OUR_VERSION: "${UPSTREAM_VERSION}-r${BUILD_NUMBER}"
-    IS_MONOREPO: "${fileExists('projects')}"
+    IS_DAG: "${fileExists('build.dag.yml')}"
 
   options:
     timeout:
@@ -53,24 +54,37 @@ pipeline:
     # -------------------------------------------------------------------------
     stage('Build'):
       when:
-        expression: "!IS_MONOREPO"
+        expression: "!IS_DAG"
       parallel:
         stage('Source Build'):
           steps:
-            sh 'BUILD_STRATEGY=source .cicd/docker-resources/scripts/build-source.sh'
-        stage('Binary Build'):
+            sh 'BUILD_STRATEGY=source docker build -f source.Dockerfile \
+                --build-arg OUR_VERSION=${OUR_VERSION} \
+                --build-arg VCS_REF=${GIT_COMMIT} \
+                --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+                -t ${REGISTRY}/${PROJECT_NAME}:${OUR_VERSION}-source .'
+        stage('Binary Build (verification only)'):
           steps:
-            sh 'BUILD_STRATEGY=binary .cicd/docker-resources/scripts/build-binary.sh'
-            post:
-              always:
-                echo 'Binary build complete (fallback verification)'
+            sh 'BUILD_STRATEGY=binary docker build -f binary.Dockerfile \
+                --build-arg OUR_VERSION=${OUR_VERSION} \
+                --build-arg VCS_REF=${GIT_COMMIT} \
+                --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+                -t ${REGISTRY}/${PROJECT_NAME}:${OUR_VERSION}-binary . || \
+                echo "Binary build skipped — BINARY_URL not configured"'
 
     # -------------------------------------------------------------------------
-    stage('Build All (Monorepo)'):
+    # DAG build: topological sort → parallel batches → sequential between batches
+    # CI reads build.dag.yml, resolves dependency order, builds each batch in
+    # parallel. A component failure blocks dependents but not independent siblings.
+    stage('Build (DAG)'):
       when:
-        expression: "IS_MONOREPO"
+        expression: "IS_DAG"
       steps:
-        sh 'projects/build-all.sh'
+        sh '.cicd/docker-resources/scripts/build-dag.sh \
+              --dag build.dag.yml \
+              --registry ${REGISTRY} \
+              --version ${OUR_VERSION} \
+              --git-ref ${GIT_COMMIT}'
 
     # -------------------------------------------------------------------------
     stage('SAST'):

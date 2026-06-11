@@ -34,11 +34,15 @@ flowchart TD
 
 ## Dockerfiles
 
-| File | Language | Base Image |
+| File | Purpose | Base Image |
 |---|---|---|
-| `Dockerfile` | C/C++/generic | Ubuntu 22.04 |
-| `Dockerfile.go` | Go | golang + distroless |
-| `Dockerfile.binary` | Any (pre-built) | Ubuntu 22.04 |
+| `{component}/source.Dockerfile` | Compile from source (all languages) | `ubuntu:26.04` builder → distroless/alpine runtime |
+| `{component}/binary.Dockerfile` | Binary fallback (download zip / `go install` / `cargo install` / `pip install`) | `ubuntu:26.04` |
+
+For DAG/multi-component projects each component folder has its own pair of Dockerfiles.
+The build chain is defined in `build.dag.yml` at repo root.
+
+See `docs/architecture/harbor-dag.md` for the full Harbor component breakdown.
 
 ## Build Strategy Toggle
 

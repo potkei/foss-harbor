@@ -202,8 +202,7 @@ services:
       - ../reports:/reports
     entrypoint: ["/bin/sh", "-c"]
     command: |
-      "hadolint /src/Dockerfile /src/Dockerfile.binary /src/Dockerfile.go \
-         --format json > /reports/hadolint.json 2>&1; \
+      "find /src -maxdepth 2 -name '*.Dockerfile' | sort | xargs -I{} hadolint {} --format json >> /reports/hadolint.json 2>&1; \
        cat /reports/hadolint.json"
 
   # ---------------------------------------------------------------------------

@@ -1,0 +1,63 @@
+# =============================================================================
+# build.dag.yml — Harbor 2.15.1 Multi-Component Build Chain
+# =============================================================================
+# Harbor components compiled from source (from the single harbor source archive).
+# External images (nginx, postgresql, redis, registry/zot) are pulled separately.
+#
+# DAG chain:
+#   Batch 1 (parallel): harbor-core, harbor-jobservice, harbor-registryctl,
+#                       harbor-exporter, harbor-db-migrator, harbor-portal
+#   (No inter-component build dependencies — all compile independently from source)
+#
+# Build chain for CI: all components build in parallel (batch 1 only).
+# =============================================================================
+
+version: "1"
+
+project: harbor
+
+default_strategy: source
+
+components:
+
+  - name: harbor-core
+    folder: harbor-core
+    dockerfile: harbor-core/source.Dockerfile
+    strategy: source
+    image: "localhost:5000/harbor/core"
+    depends_on: []
+
+  - name: harbor-jobservice
+    folder: harbor-jobservice
+    dockerfile: harbor-jobservice/source.Dockerfile
+    strategy: source
+    image: "localhost:5000/harbor/jobservice"
+    depends_on: []
+
+  - name: harbor-registryctl
+    folder: harbor-registryctl
+    dockerfile: harbor-registryctl/source.Dockerfile
+    strategy: source
+    image: "localhost:5000/harbor/registryctl"
+    depends_on: []
+
+  - name: harbor-exporter
+    folder: harbor-exporter
+    dockerfile: harbor-exporter/source.Dockerfile
+    strategy: source
+    image: "localhost:5000/harbor/exporter"
+    depends_on: []
+
+  - name: harbor-db-migrator
+    folder: harbor-db-migrator
+    dockerfile: harbor-db-migrator/source.Dockerfile
+    strategy: source
+    image: "localhost:5000/harbor/db-migrator"
+    depends_on: []
+
+  - name: harbor-portal
+    folder: harbor-portal
+    dockerfile: harbor-portal/source.Dockerfile
+    strategy: source
+    image: "localhost:5000/harbor/portal"
+    depends_on: []

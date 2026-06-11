@@ -6,9 +6,9 @@
 replicaCount: 1
 
 image:
-  registry: REPLACE_REGISTRY
-  repository: REPLACE_PROJECT
-  tag: ""  # Defaults to Chart appVersion
+  registry: localhost:5000
+  repository: harbor
+  tag: "2.15.1-r1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

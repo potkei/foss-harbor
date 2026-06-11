@@ -1,14 +1,15 @@
-# Skill: Monorepo Add Project
+# Skill: Monorepo Add Project (DEPRECATED — use dag-add-component)
 
-Add a new FOSS subproject under `projects/<foss-name>/` in a monorepo.
+> **This skill is superseded by `dag-add-component.md`.**
+> The `projects/` directory pattern is no longer used.
+> Components for multi-component FOSS projects live in root-level folders (`{project}-{component}/`).
+> The build chain / dependency graph is defined in `build.dag.yml` at repo root.
+>
+> **Use `dag-add-component.md` instead.**
 
-## Purpose
-Scaffold a new FOSS project as a subproject of an existing monorepo, following the same
-polyrepo structure inside `projects/<name>/`, and wire it into the root CI pipeline.
+---
 
-## Prerequisites
-- Repository is in monorepo mode (`projects/` directory exists at root)
-- Root `CLAUDE.md` and `.cicd/jenkins_config.yml` already configured
+## Legacy Reference (kept for historical context only)
 
 ## Steps
 
@@ -25,9 +26,9 @@ mkdir -p projects/<foss-name>/{patches,helm/templates,.cicd/docker-resources/scr
 Directory mirrors polyrepo structure:
 ```
 projects/<foss-name>/
-    Dockerfile
-    Dockerfile.go        (if Go project)
-    Dockerfile.binary
+    source.Dockerfile              (compile from source — all languages)
+    binary.Dockerfile              (binary fallback — last resort)
+    build.dag.yml                  (optional — only for multi-component subprojects)
     package.json
     build.sh.txt
     patches/

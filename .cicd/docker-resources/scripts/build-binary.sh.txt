@@ -29,7 +29,7 @@ echo "Upstream version: ${UPSTREAM_VERSION}"
 echo "Our version:      ${OUR_VERSION}"
 
 ${DOCKER_CMD} build \
-  --file "${ROOT_DIR}/Dockerfile.binary" \
+  --file "${ROOT_DIR}/binary.Dockerfile" \
   --tag "${IMAGE_TAG}-binary" \
   --build-arg "UPSTREAM_VERSION=${UPSTREAM_VERSION}" \
   --build-arg "BINARY_URL=${BINARY_URL:-$(jq -r .upstream.binaryUrl "${ROOT_DIR}/package.json")}" \

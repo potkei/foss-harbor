@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# =============================================================================
+# build-dag.sh — DAG-aware multi-component build executor
+# =============================================================================
+# Reads build.dag.yml, performs a topological sort, builds each dependency
+# batch in parallel, then proceeds to the next batch once all complete.
+#
+# Usage:
+#   ./build-dag.sh --dag build.dag.yml --registry <registry> \
+#                  --version <version> --git-ref <sha>
+#
+# Environment:
+#   BUILD_STRATEGY   source | binary  (overridden per component if set in DAG)
+#
+# Requires: docker (BuildKit), yq (YAML parser), bash 4+
+# =============================================================================
+set -euo pipefail
+
+DAG_FILE="build.dag.yml"
+REGISTRY=""
+VERSION=""
+GIT_REF=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dag)       DAG_FILE="$2"; shift 2 ;;
+    --registry)  REGISTRY="$2"; shift 2 ;;
+    --version)   VERSION="$2"; shift 2 ;;
+    --git-ref)   GIT_REF="$2"; shift 2 ;;
+    *)           echo "Unknown arg: $1" && exit 1 ;;
+  esac
+done
+
+[[ -f "$DAG_FILE" ]] || { echo "ERROR: $DAG_FILE not found"; exit 1; }
+[[ -n "$REGISTRY" ]] || { echo "ERROR: --registry is required"; exit 1; }
+[[ -n "$VERSION"  ]] || { echo "ERROR: --version is required"; exit 1; }
+
+PROJECT=$(yq '.project' "$DAG_FILE")
+BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+echo "=== DAG Build: $PROJECT $VERSION ==="
+echo "Registry: $REGISTRY | Git: $GIT_REF | Date: $BUILD_DATE"
+
+# ---------------------------------------------------------------------------
+# Topological sort — resolves DAG into ordered execution batches.
+# Batch 1 = components with no depends_on.
+# Batch N = components whose all deps completed in previous batches.
+# ---------------------------------------------------------------------------
+
+declare -A BUILT   # name → 1 once built
+MAX_BATCHES=20     # safety limit against cycles
+
+for (( batch=1; batch<=MAX_BATCHES; batch++ )); do
+  BATCH_COMPONENTS=()
+
+  # Collect components ready to build (all deps satisfied, not yet built)
+  while IFS= read -r name; do
+    [[ "${BUILT[$name]+_}" ]] && continue  # already built
+
+    DEPS=$(yq ".components[] | select(.name == \"$name\") | .depends_on[]?" "$DAG_FILE" || true)
+    ALL_DEPS_MET=true
+    for dep in $DEPS; do
+      [[ "${BUILT[$dep]+_}" ]] || { ALL_DEPS_MET=false; break; }
+    done
+
+    $ALL_DEPS_MET && BATCH_COMPONENTS+=("$name")
+  done < <(yq '.components[].name' "$DAG_FILE")
+
+  [[ ${#BATCH_COMPONENTS[@]} -eq 0 ]] && break   # all built or cycle detected
+
+  echo ""
+  echo "--- Batch $batch: ${BATCH_COMPONENTS[*]} ---"
+
+  # Build each component in this batch in parallel
+  PIDS=()
+  for name in "${BATCH_COMPONENTS[@]}"; do
+    DOCKERFILE=$(yq ".components[] | select(.name == \"$name\") | .dockerfile" "$DAG_FILE")
+    FOLDER=$(yq ".components[] | select(.name == \"$name\") | .folder // \".\"" "$DAG_FILE")
+    IMAGE=$(yq ".components[] | select(.name == \"$name\") | .image" "$DAG_FILE" \
+            | sed "s|{{ registry }}|$REGISTRY|g" \
+            | sed "s|{{ project }}|$PROJECT|g")
+    STRATEGY=$(yq ".components[] | select(.name == \"$name\") | .strategy // \"source\"" "$DAG_FILE")
+
+    # Collect extra build args (e.g. UPSTREAM_COMPONENT_IMAGE)
+    EXTRA_ARGS=""
+    while IFS='=' read -r key val; do
+      val=$(echo "$val" \
+            | sed "s|{{ registry }}|$REGISTRY|g" \
+            | sed "s|{{ project }}|$PROJECT|g" \
+            | sed "s|{{ version }}|$VERSION|g")
+      EXTRA_ARGS="$EXTRA_ARGS --build-arg $key=$val"
+    done < <(yq ".components[] | select(.name == \"$name\") | .build_args // {} | to_entries[] | .key + \"=\" + .value" "$DAG_FILE" 2>/dev/null || true)
+
+    # Build context = component folder (contains source.Dockerfile + patches/)
+    # Dockerfile path is relative to repo root, context is the component folder
+    echo "  Building: $name ($DOCKERFILE, context: $FOLDER → $IMAGE:$VERSION)"
+
+    (
+      docker build \
+        -f "$DOCKERFILE" \
+        --build-arg OUR_VERSION="$VERSION" \
+        --build-arg VCS_REF="$GIT_REF" \
+        --build-arg BUILD_DATE="$BUILD_DATE" \
+        $EXTRA_ARGS \
+        -t "$IMAGE:$VERSION" \
+        -t "$IMAGE:latest-ci" \
+        "$FOLDER" \
+      && echo "  [OK] $name" \
+      || { echo "  [FAIL] $name"; exit 1; }
+    ) &
+    PIDS+=($!)
+  done
+
+  # Wait for all builds in this batch — fail fast on any error
+  BATCH_FAILED=false
+  for pid in "${PIDS[@]}"; do
+    wait "$pid" || BATCH_FAILED=true
+  done
+
+  $BATCH_FAILED && { echo "BATCH $batch FAILED — blocking dependents"; exit 1; }
+
+  # Mark all in this batch as built
+  for name in "${BATCH_COMPONENTS[@]}"; do
+    BUILT[$name]=1
+  done
+done
+
+TOTAL_BUILT=${#BUILT[@]}
+TOTAL_COMPONENTS=$(yq '.components | length' "$DAG_FILE")
+
+if [[ "$TOTAL_BUILT" -ne "$TOTAL_COMPONENTS" ]]; then
+  echo "ERROR: Cycle detected or unreachable components in $DAG_FILE"
+  echo "  Built: $TOTAL_BUILT / $TOTAL_COMPONENTS"
+  exit 1
+fi
+
+echo ""
+echo "=== DAG Build Complete: $TOTAL_BUILT components built ==="

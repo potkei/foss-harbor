@@ -14,15 +14,16 @@ mkdir -p "${ROOT_DIR}/reports"
 
 run_hadolint() {
   echo "=== HADOLINT (Dockerfile lint) ==="
-  for df in Dockerfile Dockerfile.binary Dockerfile.go; do
-    if [ -f "${ROOT_DIR}/${df}" ]; then
-      echo "Linting ${df}..."
-      docker run --rm \
-        -v "${ROOT_DIR}":/src \
-        "hadolint/hadolint:${HADOLINT_VERSION}" \
-        hadolint "/src/${df}" --format json \
-        >> "${ROOT_DIR}/reports/hadolint.json" 2>&1 || true
-    fi
+  # Lint all *.Dockerfile files at repo root + all component folder Dockerfiles
+  find "${ROOT_DIR}" -maxdepth 2 -name "*.Dockerfile" ! -path "*/.git/*" | sort | \
+  while read -r df; do
+    rel="${df#${ROOT_DIR}/}"
+    echo "Linting ${rel}..."
+    docker run --rm \
+      -v "${ROOT_DIR}":/src \
+      "hadolint/hadolint:${HADOLINT_VERSION}" \
+      hadolint "/src/${rel}" --format json \
+      >> "${ROOT_DIR}/reports/hadolint.json" 2>&1 || true
   done
   echo "Hadolint report: reports/hadolint.json"
 }

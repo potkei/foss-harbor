@@ -9,7 +9,7 @@ covers all Go-specific CVE scenarios.
 
 ## Prerequisites
 - Language is Go (confirm via `jq -r .upstream.language package.json`)
-- Use `Dockerfile.go` not `Dockerfile`
+- Use `source.Dockerfile` (or the component's `{component}/source.Dockerfile` in DAG mode)
 - Go toolchain available inside builder container
 
 ## Four CVE Scenarios
@@ -68,8 +68,8 @@ touch patches/0002-CVE-2024-5678-gosum-regen.skip
 ```
 This tells the Dockerfile patch loop that go.sum will be regenerated, not patched.
 
-#### Step 4 — Dockerfile.go handles go.sum regeneration
-The `Dockerfile.go` handles this automatically:
+#### Step 4 — source.Dockerfile handles go.sum regeneration
+The `source.Dockerfile` handles this automatically:
 ```dockerfile
 # After applying patches, check if go.mod was changed
 RUN if ls /patches/*gomod*.patch /patches/*go-mod*.patch 2>/dev/null | head -1; then \
@@ -159,7 +159,7 @@ If upstream is slow to release `v2` but CVE requires it:
 Never force a major version bump in a fork — it breaks all import paths for consumers.
 
 ## Validation
-- [ ] Correct Dockerfile variant used (`Dockerfile.go`)
+- [ ] Correct Dockerfile variant used (`source.Dockerfile`)
 - [ ] go.sum regenerated (not hand-patched)
 - [ ] `.skip` marker created for any go.mod patches
 - [ ] Build compiles successfully with patched dependency

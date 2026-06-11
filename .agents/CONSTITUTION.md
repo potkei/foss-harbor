@@ -23,9 +23,10 @@ than upstream can release fixes.
 
 ### 1. Build Priority
 
-Source build (`Dockerfile` / `Dockerfile.go`) is ALWAYS preferred.
-Binary (`Dockerfile.binary`) is FALLBACK only — temporary, documented in CHANGELOG.
+Source build (`source.Dockerfile`) is ALWAYS preferred.
+Binary (`binary.Dockerfile`) is FALLBACK only — temporary, documented in CHANGELOG.
 Never delete either Dockerfile.
+For multi-component projects, each component folder has its own `source.Dockerfile` and `binary.Dockerfile`.
 
 **Source build flow:**
 ```
@@ -186,14 +187,15 @@ was not feasible.
 | Changed path | Action |
 |---|---|
 | `patches/**` | Full source build + all tests |
-| `Dockerfile` or `Dockerfile.go` | Full source build + all tests |
-| `Dockerfile.binary` | Binary build + all tests |
+| `source.Dockerfile` or `source.Dockerfile` or `*.source.Dockerfile` or `*.source.Dockerfile` | Full source build + all tests |
+| `binary.Dockerfile` or `*.binary.Dockerfile` | Binary build + all tests |
+| `build.dag.yml` | Re-validate DAG topology + rebuild all affected components |
 | `helm/**` | Helm lint + deploy test |
 | `.cicd/docker-resources/scripts/**` | All pipeline stages |
 | `.cicd/scan-versions.env` | Re-run all scans with new scanner versions |
 | `.local/Dockerfile.*` | Rebuild affected tool image + re-run its scan stage |
 | `.local/docker-compose.*.yml` | Validate compose config + smoke test affected stack |
-| `projects/<name>/**` (monorepo) | That subproject's pipeline only |
+| `{project}-{component}/**` (DAG mode) | That component's pipeline only — DAG batch re-evaluated |
 
 Always re-run full pipeline when: merging to `main`, applying CVE patch, switching `BUILD_STRATEGY`.
 Never skip tests — do not use `--no-verify`, skip flags, or bypass scan gates.
@@ -212,7 +214,7 @@ Never skip tests — do not use `--no-verify`, skip flags, or bypass scan gates.
 | Contribute patch back to upstream | `.agents/skills/upstream-contribute.md` |
 | Run security scans | `.agents/skills/security-scan.md` |
 | Patch a Go dependency CVE | `.agents/skills/go-dependency-patch.md` |
-| Add project to monorepo | `.agents/skills/monorepo-add-project.md` |
+| Add component to DAG build | `.agents/skills/dag-add-component.md` |
 
 ---
 
@@ -243,11 +245,15 @@ Never skip tests — do not use `--no-verify`, skip flags, or bypass scan gates.
 docs/               MkDocs documentation content (mkdocs.yml stays at root)
 helm/               Kubernetes Helm chart
 patches/            CVE patch files (source build only)
-projects/           Monorepo subprojects (if applicable)
+{project}-{component}/  Per-component folder in DAG mode — e.g. harbor-base/, harbor-core/
 reports/            Scan output — gitignored
-Dockerfile          Product source build — C/generic (PRIORITY)
-Dockerfile.go       Product source build — Go-specific (PRIORITY)
-Dockerfile.binary   Product binary fallback
+source.Dockerfile        Product source build (all languages) — PRIORITY; template for DAG mode
+binary.Dockerfile        Product binary fallback (zip/go install/cargo install/pip) — template
+build.dag.yml            Component dependency graph (chain config) — DAG mode only
+{project}-{component}/  Per-component folder (DAG mode): source.Dockerfile, binary.Dockerfile, patches/, helm/
+  source.Dockerfile      Component source build — copy from root template, customise for language
+  binary.Dockerfile      Component binary fallback — copy from root template, select Method A–D
+  patches/               CVE patches for this component only
 mkdocs.yml          MkDocs config (root — auto-discovered by mkdocs)
 build.sh            Main entrypoint: build / scan / release / docs / registry / push-local
 Makefile            Shortcut aliases for build.sh and compose commands
@@ -256,14 +262,19 @@ init.sh             First-run setup — run once after repo creation from templa
 
 ---
 
-## Monorepo Addendum
+## Multi-Component Addendum
 
-When operating in monorepo mode (`projects/` directory exists):
-- Root `CLAUDE.md` governs all subprojects
-- Subprojects may have their own `CLAUDE.md` to override project-specific rules only
-- Root `.cicd/` provides shared scripts; subproject `.cicd/` extends them
-- CI detects monorepo mode by presence of `projects/` and generates parallel stages
-- Run `make onboard` or `./projects/build-all.sh --add` to add a new subproject
+When a FOSS project has multiple compiled components (DAG mode, detected by `build.dag.yml`):
+- **No `projects/` directory** — component folders sit directly at repo root
+- Component folder naming: `{project}-{component}/` e.g. `harbor-base/`, `harbor-core/`, `harbor-ui/`
+- Each component folder contains: `source.Dockerfile`, `binary.Dockerfile`, `patches/`, optionally `helm/`
+- Root `source.Dockerfile` and `binary.Dockerfile` remain as scaffolding templates — not used directly
+- Root `CLAUDE.md` governs all components
+- Root `.cicd/jenkins_config.yml` defines the pipeline chain referencing `build.dag.yml`
+- `build.dag.yml` at root is the authoritative DAG definition — component names, dependencies, Dockerfiles
+- `build-dag.sh.txt` reads `build.dag.yml`, performs topological sort, builds batches in parallel
+- CI detects DAG mode by presence of `build.dag.yml` — not by a `projects/` folder
+- Run `dag-add-component` skill to add a new component
 
 ---
 
@@ -279,26 +290,26 @@ source tree. Match the first signal found, top-to-bottom:
 
 | Signal file(s) in source root | Language | Build tool | Dockerfile to use |
 |---|---|---|---|
-| `go.mod` | Go | `go build` | `Dockerfile.go` |
-| `Cargo.toml` | Rust | `cargo build` | `Dockerfile` (generic) |
-| `CMakeLists.txt` | C/C++ | CMake + Ninja/Make | `Dockerfile` |
-| `configure` or `configure.ac` | C/C++ | Autotools → Make | `Dockerfile` |
-| `Makefile` (no other signal) | C/C++ | Make | `Dockerfile` |
-| `meson.build` | C/C++ | Meson + Ninja | `Dockerfile` |
-| `pom.xml` | Java | Maven | `Dockerfile` |
-| `build.gradle` or `build.gradle.kts` | Java/Kotlin | Gradle | `Dockerfile` |
-| `pyproject.toml` | Python | uv / poetry / hatch | `Dockerfile` |
-| `setup.py` (no `pyproject.toml`) | Python | setuptools | `Dockerfile` |
-| `package.json` + `node_modules` absent | Node.js | npm / yarn / pnpm | `Dockerfile` |
-| `Gemfile` | Ruby | Bundler + Rake | `Dockerfile` |
-| `*.csproj` or `*.sln` | .NET/C# | dotnet | `Dockerfile` |
-| `composer.json` | PHP | Composer | `Dockerfile` |
+| `go.mod` | Go | `go build` | `source.Dockerfile` (or `<name>.source.Dockerfile` per component) |
+| `Cargo.toml` | Rust | `cargo build` | `source.Dockerfile` (generic) |
+| `CMakeLists.txt` | C/C++ | CMake + Ninja/Make | `source.Dockerfile` |
+| `configure` or `configure.ac` | C/C++ | Autotools → Make | `source.Dockerfile` |
+| `Makefile` (no other signal) | C/C++ | Make | `source.Dockerfile` |
+| `meson.build` | C/C++ | Meson + Ninja | `source.Dockerfile` |
+| `pom.xml` | Java | Maven | `source.Dockerfile` |
+| `build.gradle` or `build.gradle.kts` | Java/Kotlin | Gradle | `source.Dockerfile` |
+| `pyproject.toml` | Python | uv / poetry / hatch | `source.Dockerfile` |
+| `setup.py` (no `pyproject.toml`) | Python | setuptools | `source.Dockerfile` |
+| `package.json` + `node_modules` absent | Node.js | npm / yarn / pnpm | `source.Dockerfile` |
+| `Gemfile` | Ruby | Bundler + Rake | `source.Dockerfile` |
+| `*.csproj` or `*.sln` | .NET/C# | dotnet | `source.Dockerfile` |
+| `composer.json` | PHP | Composer | `source.Dockerfile` |
 
 ### Builder Base Images
 
 **Rule: Always pin to the current stable version number — never use `latest` tag, never silently pin an old version.**
 
-`ubuntu:latest` → **prohibited**. `ubuntu:24.04` → **required** (pinned to current LTS).
+`ubuntu:latest` → **prohibited**. `ubuntu:26.04` → **required** (pinned to current LTS).
 
 Before writing any Dockerfile, verify the current stable release of each base image:
 
@@ -306,7 +317,7 @@ Before writing any Dockerfile, verify the current stable release of each base im
 |---|---|---|
 | Go | `golang:<X.Y.Z>-bookworm` | https://hub.docker.com/_/golang — match upstream `go.mod` `go` directive |
 | Rust | `rust:<X.Y.Z>-slim-bookworm` | https://hub.docker.com/_/rust — match upstream `Cargo.toml` edition |
-| CMake / Autotools / Make / Meson | `ubuntu:<YY.MM>` (current LTS) | https://hub.docker.com/_/ubuntu — use current LTS e.g. `24.04` |
+| CMake / Autotools / Make / Meson | `ubuntu:<YY.MM>` (current LTS) | https://hub.docker.com/_/ubuntu — use current LTS e.g. `26.04` |
 | Maven | `maven:<X.Y.Z>-eclipse-temurin-<N>` | https://hub.docker.com/_/maven — match upstream `pom.xml` Java version |
 | Gradle | `gradle:<X.Y>-jdk<N>` | https://hub.docker.com/_/gradle — match upstream `build.gradle` sourceCompatibility |
 | Python | `python:<X.Y>-slim-bookworm` | https://hub.docker.com/_/python — match upstream `pyproject.toml` `requires-python` |
@@ -336,6 +347,125 @@ Ask **only** if: no detection signal found (try one level deeper first), two con
 
 ---
 
+## Multi-Component / DAG Builds
+
+Some FOSS projects ship multiple compiled components that must be built separately
+(e.g. Harbor: core, jobservice, portal, registryctl; Istio: pilot, operator, agent).
+
+### When to Use DAG Mode
+
+Enable `build.dag.yml` when **any** of the following are true:
+- The project has ≥ 2 separately compiled binaries/services
+- Components have compile-time or image-layer dependencies on each other
+- Different components use different languages or build tools
+
+### Folder Structure for Components
+
+Each component gets its own **root-level folder** named `{project}-{component}/`:
+
+```
+harbor-base/
+  source.Dockerfile    # compile shared proto stubs + libs (produces artifact image)
+  binary.Dockerfile
+  patches/             # CVE patches for harbor-base only
+
+harbor-core/
+  source.Dockerfile    # core service (Go) — depends on harbor-base
+  binary.Dockerfile
+  patches/
+
+harbor-ui/
+  source.Dockerfile    # portal (Node.js) — independent
+  binary.Dockerfile
+  patches/
+
+harbor-jobservice/
+  source.Dockerfile    # jobservice (Go) — depends on harbor-base
+  binary.Dockerfile
+  patches/
+
+harbor-registryctl/
+  source.Dockerfile    # registryctl (Go) — depends on harbor-core
+  binary.Dockerfile
+  patches/
+```
+
+Root `source.Dockerfile` and `binary.Dockerfile` remain as scaffolding templates and are
+**not used directly in DAG mode** — they are the reference to copy from when adding components.
+
+### build.dag.yml Schema
+
+```yaml
+# build.dag.yml — Multi-component build chain definition (source of truth for CI).
+# Components with no depends_on are built in parallel (batch 1).
+# Components with depends_on wait for all listed dependencies to complete.
+# CI reads this file to determine stage ordering. Jenkins pipeline chain
+# is generated from this file via build-dag.sh.
+
+version: "1"
+
+project: harbor
+
+components:
+  - name: harbor-base
+    folder: harbor-base            # root-level component folder
+    dockerfile: harbor-base/source.Dockerfile
+    strategy: source
+    image: "{{ registry }}/harbor/base"
+    produces_artifacts: true       # downstream components COPY from this image
+    depends_on: []                 # no deps — batch 1
+
+  - name: harbor-ui
+    folder: harbor-ui
+    dockerfile: harbor-ui/source.Dockerfile
+    strategy: source
+    image: "{{ registry }}/harbor/ui"
+    depends_on: []                 # independent — batch 1 (parallel with harbor-base)
+
+  - name: harbor-core
+    folder: harbor-core
+    dockerfile: harbor-core/source.Dockerfile
+    strategy: source
+    image: "{{ registry }}/harbor/core"
+    depends_on: [harbor-base]      # batch 2 — waits for harbor-base
+    build_args:
+      UPSTREAM_COMPONENT_IMAGE: "{{ registry }}/harbor/base:{{ version }}"
+
+  - name: harbor-jobservice
+    folder: harbor-jobservice
+    dockerfile: harbor-jobservice/source.Dockerfile
+    strategy: source
+    image: "{{ registry }}/harbor/jobservice"
+    depends_on: [harbor-base]      # batch 2
+    build_args:
+      UPSTREAM_COMPONENT_IMAGE: "{{ registry }}/harbor/base:{{ version }}"
+
+  - name: harbor-registryctl
+    folder: harbor-registryctl
+    dockerfile: harbor-registryctl/source.Dockerfile
+    strategy: source
+    image: "{{ registry }}/harbor/registryctl"
+    depends_on: [harbor-core]      # batch 3 — waits for core
+    build_args:
+      UPSTREAM_COMPONENT_IMAGE: "{{ registry }}/harbor/core:{{ version }}"
+```
+
+### DAG Execution Rules
+
+1. CI detects `build.dag.yml` at repo root and enters DAG mode (not by `projects/` folder).
+2. `build-dag.sh` reads `build.dag.yml`, performs topological sort into execution batches.
+3. Components with no unmet dependencies run in parallel (same batch).
+4. A component failure blocks its dependents; independent siblings in the same batch continue.
+5. Each component's patches live in its own component folder: `{project}-{component}/patches/`.
+6. `BUILD_STRATEGY` per component in `build.dag.yml` overrides the global CI toggle.
+7. Jenkins pipeline chain stages correspond to batches — defined via `build-dag.sh` integration in `.cicd/jenkins_config.yml`.
+
+### Skill for DAG
+
+Use `dag-add-component.md` skill when adding a new component to an existing DAG project.
+
+---
+
 ## Future Roadmap
 
 Items planned but not yet implemented. AI tools must NOT implement these speculatively.
@@ -360,4 +490,4 @@ Items planned but not yet implemented. AI tools must NOT implement these specula
 
 ---
 
-*Version: 1.5.0 | Updated: 2026-03-26*
+*Version: 1.6.0 | Updated: 2026-06-11*

@@ -29,48 +29,35 @@ x-common-args: &common-args
   BUILD_DATE: ${BUILD_DATE:-}
   VCS_REF: ${VCS_REF:-}
   OUR_VERSION: ${OUR_VERSION:-REPLACE_ME}
-  BASE_IMAGE: ${BASE_IMAGE:-ubuntu:22.04}
+  BASE_IMAGE: ${BASE_IMAGE:-ubuntu:26.04}
 
 services:
 
   # ---------------------------------------------------------------------------
-  # Source build — PRIORITY (C/C++, Java, Python, Node, Rust, etc.)
-  # BuildKit cache mounts in the Dockerfile handle dependency caching.
+  # Source build — PRIORITY (all languages: Go, C/C++, Java, Python, Node, Rust)
+  # Override BUILDER_IMAGE ARG for language-specific builder base (e.g. golang:1.24.3-bookworm).
+  # BuildKit cache mounts in source.Dockerfile handle dependency caching.
   # ---------------------------------------------------------------------------
   app-source:
     build:
       context: ..
-      dockerfile: Dockerfile
+      dockerfile: source.Dockerfile
       args:
         <<: *common-args
+        BUILDER_IMAGE: ${BUILDER_IMAGE:-ubuntu:26.04}
     image: ${IMAGE_REGISTRY:-localhost:5000}/${PROJECT_NAME:-foss-project}:${OUR_VERSION:-dev}-source
     profiles:
       - source
       - all
 
   # ---------------------------------------------------------------------------
-  # Go source build — for Go projects
-  # BuildKit caches Go modules (/go/pkg/mod) and build cache in Dockerfile.
-  # ---------------------------------------------------------------------------
-  app-source-go:
-    build:
-      context: ..
-      dockerfile: Dockerfile.go
-      args:
-        <<: *common-args
-        GO_VERSION: ${GO_VERSION:-1.22}
-    image: ${IMAGE_REGISTRY:-localhost:5000}/${PROJECT_NAME:-foss-project}:${OUR_VERSION:-dev}-source-go
-    profiles:
-      - source-go
-      - all
-
-  # ---------------------------------------------------------------------------
   # Binary fallback — REQUIRES tech lead approval to use
+  # See binary.Dockerfile for Methods A–D (zip download, go install, cargo install, pip install)
   # ---------------------------------------------------------------------------
   app-binary:
     build:
       context: ..
-      dockerfile: Dockerfile.binary
+      dockerfile: binary.Dockerfile
       args:
         <<: *common-args
         BINARY_URL: ${BINARY_URL:-REPLACE_ME}
