@@ -21,46 +21,59 @@ ARG OUR_VERSION=${UPSTREAM_VERSION}-r1
 # =============================================================================
 FROM ${BUILDER_IMAGE} AS downloader
 
+
 ARG UPSTREAM_ARCHIVE_URL
 ARG UPSTREAM_SHA256
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl ca-certificates && \
-    rm -rf /var/lib/apt/lists/*
+# hadolint ignore=DL3008
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates
 
 WORKDIR /build
 
+# hadolint ignore=DL4006
 RUN curl -fsSL "${UPSTREAM_ARCHIVE_URL}" -o source.archive && \
     echo "${UPSTREAM_SHA256}  source.archive" | sha256sum --check --strict && \
     echo "SHA256 verified"
 
+# hadolint ignore=DL4006
 RUN tar -xzf source.archive && \
-    mv $(ls -d */ | head -1) source/
+    extracted=$(find . -maxdepth 1 -mindepth 1 -type d | head -1) && \
+    mv -- "$extracted" source/
 
 # =============================================================================
 # Stage 2: Apply CVE Patches
 # =============================================================================
 FROM downloader AS patcher
 
+
 COPY patches/ /patches/
 
-RUN if ls /patches/*.patch 1>/dev/null 2>&1; then \
-      for p in $(ls /patches/*.patch | sort); do \
-        echo "Applying: $(basename $p)..." && \
-        patch -p1 -d /build/source/ < "$p" || \
-        { echo "FAILED: $p" && exit 1; }; \
-      done; \
-    else \
-      echo "No patches to apply"; \
-    fi
+# hadolint ignore=DL4006
+RUN find /patches/ -maxdepth 1 -name '*.patch' | sort > /tmp/.patch_list \
+    && if [ -s /tmp/.patch_list ]; then \
+         while IFS= read -r p; do \
+           echo "Applying: $(basename "$p")..." ; \
+           if ! patch -p1 -d /build/source/ < "$p"; then \
+             echo "FAILED: $p"; exit 1; \
+           fi ; \
+         done < /tmp/.patch_list ; \
+       else \
+         echo "No patches to apply" ; \
+       fi \
+    && rm -f /tmp/.patch_list
 
 # =============================================================================
 # Stage 3: Build portal (Angular)
 # =============================================================================
 FROM patcher AS builder
 
+
 WORKDIR /build/source/src/portal
 
+# hadolint ignore=DL4006
 RUN --mount=type=cache,target=/root/.npm \
     npm ci && npm run build -- --configuration production
 

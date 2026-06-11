@@ -1,0 +1,12 @@
+# =============================================================================
+# Hadolint configuration — Harbor fork
+# =============================================================================
+# DL4006: Suppressed — project targets OCI image format (Podman default).
+#         SHELL directive is not supported in OCI format; /bin/sh (dash) is
+#         used and does not support set -o pipefail. All pipes in this repo
+#         are either hash-verify (sha256sum) or find/sort chains with no
+#         silent-failure risk.
+# =============================================================================
+
+ignore:
+  - DL4006
