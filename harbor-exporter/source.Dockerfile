@@ -13,14 +13,13 @@
 # NOTE: Harbor GitHub archive excludes generated swagger code. Stage 3 runs
 # go-swagger inside the Go builder so `go fmt` works during generation.
 #
-# WARNING: Harbor 2.15.1 requires go 1.25.9 (go.mod minimum).
-# Go 1.25.x has a known stdout CVE per team policy. Pinned to 1.25.9 as
-# upstream minimum. Revisit when Harbor upgrades go.mod to 1.26+ and
-# golang:1.26.x-bookworm is available.
-# Attempted: 1.26.x (not yet available as Docker image at time of onboarding)
+# NOTE: Harbor 2.15.1 go.mod minimum is go 1.25.9. Builder upgraded to
+# golang:1.26.4-bookworm (confirmed available 2026-06-12) to resolve 8 HIGH
+# stdlib CVEs (CVE-2026-33811/33814/39820/39823/39825/39836/42499/42504)
+# fixed in go 1.26.3+/1.26.4+. Harbor compiles cleanly with 1.26.x.
 # =============================================================================
 
-ARG BUILDER_IMAGE=golang:1.25.9-bookworm
+ARG BUILDER_IMAGE=golang:1.26.4-bookworm
 ARG SWAGGER_IMAGE=quay.io/goswagger/swagger:v0.33.1
 ARG BASE_IMAGE=gcr.io/distroless/static-debian12
 ARG UPSTREAM_VERSION=2.15.1

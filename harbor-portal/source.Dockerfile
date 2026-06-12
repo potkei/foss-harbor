@@ -26,10 +26,11 @@ ARG UPSTREAM_ARCHIVE_URL
 ARG UPSTREAM_SHA256
 
 # hadolint ignore=DL3008
+# python3 and build-essential are required for @parcel/watcher native module
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    curl ca-certificates
+    curl ca-certificates python3 build-essential
 
 WORKDIR /build
 
@@ -73,14 +74,24 @@ FROM patcher AS builder
 
 WORKDIR /build/source/src/portal
 
-# hadolint ignore=DL4006
+# hadolint ignore=DL3016,DL4006
+# NOTE: Harbor 2.15.1 release archive has a stale package-lock.json
+# (missing cytoscape@3.34.0 and d3-selection@3.0.0), so npm ci fails.
+# npm install resolves from package.json; archive is SHA256-verified.
+# NODE_OPTIONS: Angular 16 production AOT build is RAM-intensive; 4GB avoids OOM.
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci && npm run build -- --configuration production
+    npm install --no-fund --no-audit && \
+    NODE_OPTIONS="--max_old_space_size=4096" npm run build -- --configuration production
 
 # =============================================================================
 # Stage 4: Runtime (nginx to serve static files)
 # =============================================================================
 FROM ${BASE_IMAGE} AS runtime
+
+# Upgrade all Alpine packages to fix CVEs in libcrypto3, libssl3, libexpat,
+# libpng, libxml2, musl, nghttp2-libs, zlib found in nginx:1.27-alpine base.
+# hadolint ignore=DL3018
+RUN apk upgrade --no-cache
 
 ARG UPSTREAM_VERSION
 ARG OUR_VERSION
@@ -96,7 +107,7 @@ LABEL org.opencontainers.image.title="harbor-portal (patched fork)" \
       build.upstream.version="${UPSTREAM_VERSION}" \
       build.our.version="${OUR_VERSION}"
 
-COPY --from=builder /build/source/src/portal/dist/harbor /usr/share/nginx/html
+COPY --from=builder /build/source/src/portal/dist /usr/share/nginx/html
 
 EXPOSE 80 443
 CMD ["nginx", "-g", "daemon off;"]
