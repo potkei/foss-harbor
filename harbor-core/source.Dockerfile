@@ -1,21 +1,20 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
 # harbor-core — Source Build
-# Harbor v2.15.1 core API server
-# Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
+# Harbor v2.14.4 core API server
+# Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.14.4
 #
-# WARNING: Harbor 2.15.1 requires go 1.25.9 (go.mod minimum).
-# Go 1.25.x has a known stdout CVE per team policy. Pinned to 1.25.9 as
-# upstream minimum. Revisit when Harbor upgrades go.mod to 1.26+ and
-# golang:1.26.x-bookworm is available.
-# Attempted: 1.26.x (not yet available as Docker image at time of onboarding)
+# NOTE: Harbor 2.14.4 requires go 1.25.9 (go.mod minimum). Builder upgraded to
+# golang:1.26.4-bookworm (confirmed available 2026-06-12) to resolve 8 HIGH
+# stdlib CVEs (CVE-2026-33811/33814/39820/39823/39825/39836/42499/42504).
+# Harbor 2.14.4 compiles cleanly with Go 1.26.x.
 # =============================================================================
 
-ARG BUILDER_IMAGE=golang:1.25.9-bookworm
+ARG BUILDER_IMAGE=golang:1.26.4-bookworm
 ARG BASE_IMAGE=gcr.io/distroless/static-debian12
-ARG UPSTREAM_VERSION=2.15.1
-ARG UPSTREAM_ARCHIVE_URL=https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
-ARG UPSTREAM_SHA256=2e2276073da9745e8f82588a2b94be4990e64499a4418ae481a78c45585ac36b
+ARG UPSTREAM_VERSION=2.14.4
+ARG UPSTREAM_ARCHIVE_URL=https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.14.4
+ARG UPSTREAM_SHA256=51339ad73b43b3a8ee6e7f760a962963e9532c63b6a1c55edeb3e51fca74896b
 ARG UPSTREAM_GPG_URL=
 ARG PROJECT_NAME=harbor-core
 ARG BUILD_DATE

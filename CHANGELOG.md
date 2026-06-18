@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.14.4-r1] - 2026-06-18
+
+### Initial
+- Forked from upstream Harbor 2.14.4 (downgrade branch — client pinned to 2.14.4)
+- Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.14.4
+- SHA256: 51339ad73b43b3a8ee6e7f760a962963e9532c63b6a1c55edeb3e51fca74896b (computed locally)
+- License: Apache-2.0
+- Build mode: DAG / multi-component (source build)
+- Components: harbor-core, harbor-jobservice, harbor-registryctl, harbor-exporter, harbor-db-migrator, harbor-portal
+- Builder upgraded to golang:1.26.4-bookworm to resolve 8 HIGH stdlib CVEs
+  (Harbor 2.14.4 go.mod minimum is go 1.25.9; 1.26.4 confirmed compatible)
+
+### Known CVEs pending fix (see hotfix/2.14.4-CVE-2026-32286-CVE-2026-33540)
+| CVE | Package | Affected components | Status |
+|-----|---------|---------------------|--------|
+| CVE-2026-32286 | github.com/jackc/pgproto3/v2 v2.3.3 | all 5 Go components | Patching → v2.3.4 |
+| CVE-2026-33540 | github.com/distribution/distribution v2.8.2+incompatible | core, exporter, jobservice, registryctl | Patching → v2.8.3 |
+
+---
+
 ## [2.15.1-r1] - 2026-06-11
 
 ### Initial

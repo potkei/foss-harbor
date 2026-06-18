@@ -1,15 +1,15 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
 # harbor-portal — Source Build (Node.js / Angular)
-# Harbor v2.15.1 web UI frontend
-# Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
+# Harbor v2.14.4 web UI frontend
+# Source: https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.14.4
 # =============================================================================
 
 ARG BUILDER_IMAGE=node:22-bookworm-slim
 ARG BASE_IMAGE=nginx:1.27-alpine
-ARG UPSTREAM_VERSION=2.15.1
-ARG UPSTREAM_ARCHIVE_URL=https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.15.1
-ARG UPSTREAM_SHA256=2e2276073da9745e8f82588a2b94be4990e64499a4418ae481a78c45585ac36b
+ARG UPSTREAM_VERSION=2.14.4
+ARG UPSTREAM_ARCHIVE_URL=https://codeload.github.com/goharbor/harbor/legacy.tar.gz/refs/tags/v2.14.4
+ARG UPSTREAM_SHA256=51339ad73b43b3a8ee6e7f760a962963e9532c63b6a1c55edeb3e51fca74896b
 ARG UPSTREAM_GPG_URL=
 ARG PROJECT_NAME=harbor-portal
 ARG BUILD_DATE
