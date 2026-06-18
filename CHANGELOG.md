@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.14.4-r2] - 2026-06-18
+
+### Security
+- Fix CVE-2026-32286 (HIGH) — `github.com/jackc/pgproto3/v2` bumped v2.3.3 → v2.3.4
+  Affected: all 5 Go components (core, jobservice, registryctl, exporter, db-migrator)
+  Patch: `{component}/patches/0001-CVE-2026-32286-gomod-bump-pgproto3.patch`
+
+- Fix CVE-2026-33540 (HIGH) — `github.com/distribution/distribution` bumped v2.8.2 → v2.8.3
+  (via go.mod replace directive: `github.com/docker/distribution => github.com/distribution/distribution`)
+  Affected: harbor-core, harbor-jobservice, harbor-registryctl, harbor-exporter
+  Patch: `{component}/patches/0002-CVE-2026-33540-gomod-bump-distribution.patch`
+
+---
+
 ## [2.14.4-r1] - 2026-06-18
 
 ### Initial
